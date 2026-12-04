@@ -103,12 +103,19 @@ def main():
     args = parser.parse_args()
     result = {}
     try:
+        if args.portfolios is None:
+            try:
+                with args.file.open("x", encoding="utf-8") as file:
+                    file.write("[]\n")
+            except FileExistsError:
+                pass
         definitions = validate(json.loads(args.portfolios if args.portfolios is not None
                                           else args.file.read_text()))
         result["definitions"] = definitions
-        import yfinance as yf
 
         def quote(ticker):
+            import yfinance as yf
+
             info = yf.Ticker(ticker).fast_info
             return info["last_price"], info["previous_close"], info["currency"]
 
