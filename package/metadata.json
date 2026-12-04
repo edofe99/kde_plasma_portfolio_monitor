@@ -1,0 +1,14 @@
+{
+  "KPlugin": {
+    "Id": "local.portfolio.monitor",
+    "Name": "Portfolio Monitor",
+    "Description": "Portfolio values and position performance",
+    "Icon": "office-chart-line",
+    "Version": "1.1.0",
+    "Category": "Online Services",
+    "Authors": [{"Name": "Edoardo"}],
+    "License": "MIT"
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
