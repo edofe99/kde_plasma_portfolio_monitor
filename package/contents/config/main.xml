@@ -4,7 +4,6 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="portfolios" type="String"><default></default></entry>
     <entry name="refreshMinutes" type="Int"><default>5</default><min>1</min><max>60</max></entry>
     <entry name="uvPath" type="String"><default>uv</default></entry>
   </group>

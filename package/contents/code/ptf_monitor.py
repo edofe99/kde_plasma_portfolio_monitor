@@ -1,8 +1,11 @@
 """Fetch quotes once per ticker, calculate EUR returns, print text or JSON."""
 import argparse
+import fcntl
 import json
 import math
+import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import sys
 from datetime import datetime, timezone
 
@@ -28,6 +31,34 @@ def validate(portfolios):
             positive_number(position["average_price"])
             positive_number(position["shares"])
     return portfolios
+
+
+def read_portfolios(path):
+    try:
+        return validate(json.loads(path.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        return []
+
+
+def save_portfolios(path, portfolios, original):
+    # Lock the directory because replacing the JSON file changes its inode.
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        current = read_portfolios(path)
+        if current == portfolios:
+            return
+        if current != original:
+            raise ValueError("Portfolios changed since you opened the editor. Reopen it before editing again.")
+        with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+            try:
+                temp.write((json.dumps(portfolios, ensure_ascii=False, indent=2) + "\n").encode())
+                temp.flush()
+                os.replace(temp.name, path)
+            finally:
+                Path(temp.name).unlink(missing_ok=True)
+    finally:
+        os.close(directory)
 
 
 def performance(value, cost, previous_value):
@@ -97,20 +128,24 @@ def terminal_report(reports, hidden=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", type=Path, default=Path(__file__).with_name("portfolios.json"))
-    parser.add_argument("--portfolios", help="Portfolio definitions as JSON (used by Plasma)")
+    parser.add_argument("--portfolios", help="Use these JSON definitions for a one-off report")
+    parser.add_argument("--read", action="store_true", help="Print the shared holdings without fetching quotes")
+    parser.add_argument("--save", metavar="JSON", help="Save the edited holdings")
+    parser.add_argument("--original", metavar="JSON", help="Holdings at the time the editor was opened")
     parser.add_argument("--json", action="store_true", help="Print data for the widget")
     parser.add_argument("--hidden", action="store_true", help="Show only percentages")
     args = parser.parse_args()
     result = {}
     try:
-        if args.portfolios is None:
-            try:
-                with args.file.open("x", encoding="utf-8") as file:
-                    file.write("[]\n")
-            except FileExistsError:
-                pass
-        definitions = validate(json.loads(args.portfolios if args.portfolios is not None
-                                          else args.file.read_text()))
+        if args.save is not None:
+            if args.original is None:
+                parser.error("--save requires --original")
+            save_portfolios(args.file, validate(json.loads(args.save)), json.loads(args.original))
+            return 0
+        definitions = read_portfolios(args.file) if args.portfolios is None else validate(json.loads(args.portfolios))
+        if args.read:
+            print(json.dumps(definitions, allow_nan=False))
+            return 0
         result["definitions"] = definitions
 
         def quote(ticker):

@@ -83,7 +83,7 @@ PlasmaExtras.Representation {
                 Layout.rightMargin: view.margin
                 visible: view.monitor.error.length > 0
                 type: Kirigami.MessageType.Error
-                text: "Refresh failed. " + (view.monitor.updated ? "Showing last successful data. " : "") + view.monitor.error
+                text: view.monitor.error + (view.monitor.updated ? " Showing last successful data." : "")
             }
             PerformanceRow {
                 Layout.fillWidth: true

@@ -6,10 +6,8 @@ A panel widget based on `ptf_monitor.py`, with a Python quote/calculation backen
 
 Requires Plasma 6, its Plasma5Support executable data engine, Python, `uv`, and GNU `timeout`. Dependencies are managed separately.
 
-Copy the `package` folder to `~/.local/share/plasma/plasmoids/` and rename the copied folder to `local.portfolio.monitor`. If you use `XDG_DATA_HOME`, use its `plasma/plasmoids/` directory instead.
-
-Or run the copy-only installer:
+Run the installer to update the widget while preserving your holdings. All panel instances read and save the installed `contents/code/portfolios.json`. Apply or OK saves portfolio edits.
 
 ```sh
-./install.sh
+bash install.sh
 ```

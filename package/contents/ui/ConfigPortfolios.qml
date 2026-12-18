@@ -1,13 +1,18 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
+import org.kde.plasma.plasmoid
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 Item {
     id: editor
-    property string cfg_portfolios
-    property var portfolios: JSON.parse(cfg_portfolios || "[]")
+    property string original: ""
+    property string draft: ""
+    property string fileError: ""
+    property var portfolioFile: Plasmoid.internalAction("portfolioFile")
+    property var portfolios: JSON.parse(draft || "[]")
+    signal configurationChanged()
     property int selected: portfolios.length ? 0 : -1
     property int editingPosition: -1
     property var positions: selected >= 0 && selected < portfolios.length ? portfolios[selected].positions : []
@@ -15,7 +20,31 @@ Item {
     implicitWidth: Kirigami.Units.gridUnit * 32
     implicitHeight: Kirigami.Units.gridUnit * 24
 
-    function save() { cfg_portfolios = JSON.stringify(portfolios) }
+    function save() {
+        draft = JSON.stringify(portfolios)
+        configurationChanged()
+    }
+
+    function saveConfig() {
+        if (original && draft !== original && !portfolioFile.saving)
+            portfolioFile.save(draft, original)
+    }
+
+    Component.onCompleted: portfolioFile.load()
+    Connections {
+        target: editor.portfolioFile
+        function onLoaded(definitions, error) {
+            editor.fileError = error
+            if (error) return
+            editor.draft = JSON.stringify(JSON.parse(definitions))
+            editor.original = editor.draft
+        }
+        function onSaved(definitions, error) {
+            editor.fileError = error
+            if (error) editor.configurationChanged()
+            else editor.original = definitions
+        }
+    }
     function openPosition(index) {
         editingPosition = index
         const p = index >= 0 ? positions[index] : null
@@ -29,10 +58,11 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Kirigami.Units.largeSpacing
+        enabled: editor.original.length > 0 && !editor.portfolioFile.saving
         Kirigami.Heading { text: "Your portfolios"; level: 2 }
         QQC2.Label {
-            text: "Choose a portfolio to manage its positions."
-            color: Kirigami.Theme.disabledTextColor
+            text: editor.fileError || "Changes apply to every panel using this widget."
+            color: editor.fileError ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
             Layout.fillWidth: true
             wrapMode: Text.Wrap
         }

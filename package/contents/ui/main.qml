@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Qt.labs.folderlistmodel
 import org.kde.plasma.components as PC
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -12,9 +13,9 @@ PlasmoidItem {
     property bool busy: false
     property bool refreshPending: false
     property var portfolios: []
-    property string error: ""
+    property string quoteError: ""
+    readonly property string error: portfolioFile.saveError || quoteError
     property string updated: ""
-    property string runningDefinitions: ""
     preferredRepresentation: compactRepresentation
     toolTipMainText: "Portfolio Monitor"
     toolTipSubText: error || "Left-click: positions · Middle-click: toggle amounts"
@@ -35,16 +36,11 @@ PlasmoidItem {
             + "(" + colored(p.day_gain, percent(p.day_gain)) + " | "
             + (hidden ? colored(p.gain, percent(p.gain)) : colored(p.day_profit, money(p.day_profit, true))) + ")"
     }
-    function shellQuote(text) { return "'" + String(text).replace(/'/g, "'\\''") + "'" }
     function refresh() {
         if (busy) { refreshPending = true; return }
         busy = true
-        runningDefinitions = root.plasmoid.configuration.portfolios
-        const script = decodeURIComponent(Qt.resolvedUrl("../code/ptf_monitor.py").toString().replace(/^file:\/\//, ""))
-        let command = "timeout 90s " + shellQuote(root.plasmoid.configuration.uvPath)
-            + " run --with yfinance " + shellQuote(script) + " --json"
-        if (runningDefinitions)
-            command += " --portfolios " + shellQuote(runningDefinitions)
+        const command = "timeout 90s " + portfolioFile.shellQuote(root.plasmoid.configuration.uvPath)
+            + " run --with yfinance " + portfolioFile.script + " --json"
         runner.connectSource(command)
     }
     function configure() { root.plasmoid.internalAction("configure").trigger() }
@@ -55,35 +51,30 @@ PlasmoidItem {
         connectedSources: []
         onNewData: function(sourceName, data) {
             disconnectSource(sourceName)
-            // An edit during a download makes that response obsolete.
-            if (root.runningDefinitions === root.plasmoid.configuration.portfolios) {
-                try {
-                    const result = JSON.parse(data.stdout)
-                    if (!root.plasmoid.configuration.portfolios && result.definitions) {
-                        root.plasmoid.configuration.portfolios = JSON.stringify(result.definitions)
-                        // This response already contains the initial holdings.
-                        root.refreshPending = false
-                    }
-                    if (result.error) throw new Error(result.error)
-                    root.portfolios = result.portfolios
-                    root.updated = new Date(result.updated).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-                    root.error = ""
-                } catch (e) {
-                    root.error = data["exit code"] === 124 ? "Quote request timed out. Try Refresh."
-                        : (data.stdout.trim() ? String(e) : (data.stderr.trim() || "Could not run uv. Check its path in settings."))
-                }
+            try {
+                const result = JSON.parse(data.stdout)
+                if (result.error) throw new Error(result.error)
+                root.portfolios = result.portfolios
+                root.updated = new Date(result.updated).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+                root.quoteError = ""
+            } catch (e) {
+                root.quoteError = data["exit code"] === 124 ? "Quote request timed out. Try Refresh."
+                    : (data.stdout.trim() ? String(e) : (data.stderr.trim() || "Could not run uv. Check its path in settings."))
             }
             root.busy = false
             if (root.refreshPending) { root.refreshPending = false; root.refresh() }
         }
     }
+    FolderListModel {
+        folder: Qt.resolvedUrl("../code/")
+        nameFilters: ["portfolios.json"]
+        showDirs: false
+        onDataChanged: root.refresh()
+        onRowsInserted: root.refresh()
+        onRowsRemoved: root.refresh()
+    }
     Connections {
         target: root.plasmoid.configuration
-        function onPortfoliosChanged() {
-            root.portfolios = []
-            root.updated = ""
-            root.refresh()
-        }
         function onUvPathChanged() { root.refresh() }
     }
     Timer {
@@ -92,7 +83,11 @@ PlasmoidItem {
         repeat: true
         onTriggered: root.refresh()
     }
-    Component.onCompleted: refresh()
+    PortfolioFile { id: portfolioFile }
+    Component.onCompleted: {
+        Plasmoid.setInternalAction("portfolioFile", portfolioFile)
+        refresh()
+    }
 
     compactRepresentation: Item {
         implicitWidth: panelText.implicitWidth + 16
